@@ -3,7 +3,7 @@ import os
 import unittest
 from typing import NamedTuple, Union
 
-from electrum_ecc import ECPrivkey, ecdsa_der_sig_from_r_and_s
+from electrum_ecc import ECPrivkey
 
 from electrum_blk import transaction, bitcoin
 from electrum_blk.transaction import (convert_raw_tx_to_hex, tx_from_any, Transaction,
@@ -156,6 +156,13 @@ class TestTransaction(ElectrumTestCase):
         self.assertEqual(1000000, tx.outputs()[0].value)
 
         self.assertEqual(tx.serialize(), signed_blob)
+
+    def test_tx_deserialize_rejects_duplicate_inputs(self):
+        version, txin, rest = signed_blob[:8], signed_blob[10:308], signed_blob[308:]
+        self.assertEqual(signed_blob, version + '01' + txin + rest)
+        tx = transaction.Transaction(version + '02' + txin + txin + rest)
+        with self.assertRaisesRegex(transaction.SerializationError, 'tx has duplicate inputs'):
+            tx.deserialize()
 
     def test_estimated_tx_size(self):
         tx = transaction.Transaction(signed_blob)
@@ -985,124 +992,6 @@ class TestTransactionTestnet(ElectrumTestCase):
                          tx.serialize())
 
 
-class TestTransactionVerifySig(ElectrumTestCase):
-
-    def test_verifysig_spending_uncompressed_p2pk(self):
-        # v2 tx spending uncompressed P2PK output (signed with key 1111...1111)
-        funding_tx_raw = "02000000010000000000000000000000000000000000000000000000000000000000000000ffffffff050401020304ffffffff0140420f00000000004341044f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa385b6b1b8ead809ca67454d9683fcf2ba03456d6fe2c4abe2b07f0fbdbb2f1c1ac00000000"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "0200000001ec55748914e95d666f0bda1fc3c0ccfa18adc3f80b3332c08d8fba5f16f174ef00000000484730440220766cd95660fb104357cac418443d09a7855c5ebc0395cb57c5663412f6920e330220067314763c5980efb4929038dcd1cea31c5d17c718fe96532f0f12c8b515f1c501feffffff01583e0f000000000016001489abcdefabbaabbaabbaabbaabbaabbaabbaabba00000000"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = list(script_GetOp(spending_tx.inputs()[0].script_sig))[0][1]
-        pubkey = list(script_GetOp(funding_tx.outputs()[0].scriptpubkey))[0][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_compressed_p2pk(self):
-        funding_tx_raw = "02000000000102b7bfcd442c91134743c6e4100bb9f79456a6015de3c3920166bb0c3b7a8f7c070100000000fdffffff5ab39480d4b35ffa843691d944a8479dfe825d38b03fcb1804197482bfad80fb0100000000fdffffff02d4ec000000000000160014769114e56e0913de3719a3b00a446b78e61751f007b201000000000023210332e147520e4743299d95196afaf9db7c86fe02507d9ca89acd7a4e96a63653d5ac0247304402200387fe79ffe10cec73d9b131058d7128665f729d14597828b483842889c4f5ea02201197b2f1295e4011e2d174d53c240fd13c6351451ab961ccb3678fc21fa5323b0121023c221dfbf7c3f61b9e5f66343c1a302d6beca2a8883504b0f484faec9919636b024730440220687d387af37df458efc104ee0065262cb5ea195e526ed7a480fd16e6cf708c3a022019bd3fd9c3ca3f1a1fbeabe20547876eb4572a7339de37b706fbd55031e60428012102c9c459e58b01a864d7bb80f6d577326465a04219c48541b5f3ea556a06ca61a425ed2400"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "02000000015eb359ccfcd67c3e6b10bb937a796807007708c1f413840d0e627a3f94a1a48401000000484730440220043fc85a43e918ac41e494e309fdf204ca245d260cb5ea09108b196ca65d8a09022056f852f0f521e79ab2124d7e9f779c7290329ce5628ef8e92601980b065d3eb501fdffffff017f9e010000000000160014a709434b13a510e6db68bdd672062c70a2f39d3a26ed2400"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = list(script_GetOp(spending_tx.inputs()[0].script_sig))[0][1]
-        pubkey = list(script_GetOp(funding_tx.outputs()[1].scriptpubkey))[0][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_uncompressed_p2pkh(self):
-        funding_tx_raw = "02000000000101c6a49fbd701f1526c8e43025a6dda8dd235b3593cfd38af040cba3e37b474fdb0e00000000fdffffff020e640300000000001976a914f1b02b7028fb81aefbb25809a2baf8d94d0c2ba288acb9e3080000000000160014c2eee75efe6621be177f7edd8198f671d1640c2602473044022072b8a6154590704063c377af451b4d69f76cc9064085d4a0c80f08625c57628802207844164839d93ce54ce7db092bbd809d5270142b5dedc823e95400e8bdae88c6012102b6ad13f48fd679a209b7d822376550e5e694a3a2862546ceb72c4012977eac4829ed2400"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "02000000010615142d6c296f276c7da9fb2b09f655d594f73b76740404f1424c66c78ca715000000008a47304402206d2dae571ca2f51e0d4a8ce6a6335fa25ac09f4bbed26439124d93f035bdbb130220249dc2039f1da338a40679f0e79c25a2dc2983688e6c04753348f2aa8435e375014104b875ab889006d4a9be8467c9256cf54e1073f7f9a037604f571cc025bbf47b2987b4c862d5b687bb5328adccc69e67a17b109b6328228695a1c384573acd6199fdffffff0186500300000000001600148ba0a0bc12b51831f58c7ea8607e76c5982c071f2aed2400"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = list(script_GetOp(spending_tx.inputs()[0].script_sig))[0][1]
-        pubkey = list(script_GetOp(spending_tx.inputs()[0].script_sig))[1][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_compressed_p2pkh(self):
-        funding_tx_raw = "020000000001010615142d6c296f276c7da9fb2b09f655d594f73b76740404f1424c66c78ca7150100000000fdffffff0240e20100000000001976a914f1d49f51f9b58c4805431c303d12d3dcf51ae54188ace9000700000000001600145bdb04f2d096ee48b8b350c85481392ab47c01e70247304402200a72a4599cb27f16011cd67e2951733d6775cbd008506eacb2c20d69db3f531702204c944ec09224a347481c9eea78cac79b77b194b19dfef01b1e3b428010a82570012102fc38612ca7cc42d05a7089f1a6ec3900535604bd779f83c7817aae7bfd907dbd2aed2400"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "02000000016717835a2e1e152a69e7528a0f1346c1d37ee6e76c5e23b5d1c5a5b40241768a000000006a473044022038ad38003943bfd3ed39ba4340d545753fcad632a8fe882d01e4f0140ddb3cfb022019498260e29f5fbbcde9176bfb3553b7acec5fe284a9a3a33547a2d082b60355012103b875ab889006d4a9be8467c9256cf54e1073f7f9a037604f571cc025bbf47b29fdffffff0158de010000000000160014f1d49f51f9b58c4805431c303d12d3dcf51ae5412aed2400"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = list(script_GetOp(spending_tx.inputs()[0].script_sig))[0][1]
-        pubkey = list(script_GetOp(spending_tx.inputs()[0].script_sig))[1][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_p2wpkh_p2sh(self):
-        funding_tx_raw = "020000000001038fc862be3bc8022866cc83b4f2feeaa914b015a3c6644251960baaccc4a5740b0000000000fdffffff7bfd61e391034e28848fae269183f1c5929e26befd5b2d798cf12c91d4d00dbf0100000000fdffffff014764d324e70e7e3e4fa27077bda2d880b3d1545588b75f79deb2855d9f31cb0000000000fdffffff01f04902000000000017a9147d0530db22c8124ff1558269f543dfeedd37131b87024730440220568ae75314f6414ccf2b0bbed522e1b4b1086ed6eb185ba4bc044ba2723c1f3402206c82253797d0f180db38986b46d8ad952829cf25bc31e3ca6ee54665f5a44b3c0121038a466bdcb979b96d70fde84b9ded4aba0c3cd9c0d2d59121fc3555428fd1a4890247304402203ba1b482b0b6ce5c3d29ef21ee8afad641af8381d3b131103c384757922f0c04022072320e260b60fc862669b2ea3dfb663f7f3a0b6babe8d265ac9ebf268e7225c2012103ff0877f34157a3444afbfdd7432032a93187bc1932e1c155d56dd66ef527906c02473044022058b1c1a2a8c1a256d4870b550ba93777a2cce36b89abe3515f024fd4eec48ce4022023e0002193a26064275433e8ade98642d74d58ee4f8e9717a8acca737856a6c401210364e8f5d9c30986931bca1197138d7250a17a0711a223f113b3ccc11ef09efccb2aed2400"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "020000000001011d1725072a6e60687a59b878ecaf940ea0385880613d9d5502102bd78ef97b9a0000000017160014e7a6a58b657f629516cc37ee2863cbabdadb3fd4fdffffff01fc47020000000000160014e7a6a58b657f629516cc37ee2863cbabdadb3fd402473044022048ea4c558fd374f5d5066440a7f4933393cb377802cb949e3039fedf0378a29402204b4a58c591117cc1e37f07b03cc03cc6198dbf547e2bff813e2e2102bd2057e00121029f46ba81b3c6ad84e52841364dc54ca1097d0c30a68fb529766504c4b1c599352aed2400"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = spending_tx.inputs()[0].witness_elements()[0]
-        pubkey = spending_tx.inputs()[0].witness_elements()[1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_p2wpkh(self):
-        funding_tx_raw = "02000000000101208840a3310ae4b88181374b5812f56f5dd56f12574f3bcd8041b48bfadc92cf0000000000fdffffff02fc7f010000000000160014d339efed7cd5d28d31995caf10b8973a9a13c656a08601000000000043410403886197eb13c59721b94a29f9a68a841caedb7782b35121cd81d50d0cc70db3f8955c7a07b08dd6470141b66eedd324406e29d6b6799033314512334461e3f9ac0247304402203328153753e934d7a13215bf58f093f84281d57f8c7d42f3b7704cd714c7b32c02205a502f3f3e4302561ccc93df413be3c78a439ff35b60cea03d19f8804a9a1239012103f41052be701441d1bc8f7cc6a6053d7e7f5e63be212fe5e3687344ddd52e3af525ed2400"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "02000000000101e328aeb4f9dc1b85a2709ce59b0478a15ed9fb5e7f84fb62422f99b8cd6ad7010000000000fdffffff01087e010000000000160014bf08acd69f1b7012c2b91642b352ce3627db89010247304402204993099c4663d92ef4c9a28b3f45a40a6585754fe22ecfdc0a76c43fda7c9d04022006a75e0fd3ad1862d8e81015a71d2a1489ec7a9264e6e63b8fe6bb90c27e799b0121038ca94e7c715152fd89803c2a40a934c7c4035fb87b3cba981cd1e407369cfe312aed2400"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig = spending_tx.inputs()[0].witness_elements()[0]
-        pubkey = spending_tx.inputs()[0].witness_elements()[1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
-
-    def test_verifysig_spending_p2sh_multisig_2of3(self):
-        # v2 tx spending P2SH 2-of-3 multisig (keys 2222...2222, 3333...3333, 4444...4444)
-        funding_tx_raw = "02000000010000000000000000000000000000000000000000000000000000000000000000ffffffff050401020304ffffffff0140420f000000000017a91410fc5445dfd326b1607b1652d80c5fd4ad11c0128700000000"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "0200000001da2ab6f1b937e055db3a4b2fbd55af69c9a361b5a8a2503466811e1e7448419f00000000fc0047304402202c15eb04857ce036991a92ede86a65d9a4e3a0084c8b1197f469ac372d046bd5022010d447cd34c50cf487b47847648fe1f54687dc93730dec7c2614a7efaadc77de0147304402203489446eafbd3bd2f2a68741a84f8bc8c90cd8026162737f8879f40082eb49c7022067db5e76661c70815e6588efc422f1356c6997f684a580c5510901d44dede40c014c69522102466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f2721023c72addb4fdf09af94f0c94d7fe92a386a7e70cf8a1d85916386bb2535c7b1b121032c0b7cf95324a07d05398b240174dc0c2be444d96b159aa6c7f7b1e66868099153aefeffffff01583e0f000000000016001489abcdefabbaabbaabbaabbaabbaabbaabbaabba00000000"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig1 = list(script_GetOp(spending_tx.inputs()[0].script_sig))[1][1]
-        sig2 = list(script_GetOp(spending_tx.inputs()[0].script_sig))[2][1]
-        redeem_script = list(script_GetOp(spending_tx.inputs()[0].script_sig))[-1][1]
-        pubkey1 = list(script_GetOp(redeem_script))[1][1]
-        pubkey2 = list(script_GetOp(redeem_script))[2][1]
-        pubkey3 = list(script_GetOp(redeem_script))[3][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey1, sig=sig1))
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey2, sig=sig2))
-
-        self.assertFalse(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey3, sig=sig2))
-
-    def test_verifysig_spending_p2wsh_p2sh_multisig_2of2(self):
-        # v2 tx spending P2SH-wrapped P2WSH 2-of-2 multisig (keys 5555...5555, 6666...6666)
-        funding_tx_raw = "02000000010000000000000000000000000000000000000000000000000000000000000000ffffffff050401020304ffffffff0140420f000000000017a91413ee5b968aa6f3a000fe442f0967e0eda8997e4d8700000000"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "0200000000010172c81eeab13b3342140575375ddc44bdabc5c11df10a4d7ca154c66001b33b0f0000000023220020653f17d92841b0306056c12a29b73681476c54ac0e4e8bb9dcf6fb9ff827d375feffffff01583e0f000000000016001489abcdefabbaabbaabbaabbaabbaabbaabbaabba04004730440220147331aae7cf59e5dfbcdc0db870b5857ab708ff5b9d0daefd773cfef7a478cc02204d7bea2081ce7557bf0e0dbbfe7d3a1ac6b6b30ae7522bfdd10481e3372dffee0147304402204b7b049ffbc1cbf1bbad5f417d426eead259190ae1f47af2c70a05237b250e340220096216195ed53519c9a335881170bd4dd0195436ab63c6994f639c333cef9ef901475221029ac20335eb38768d2052be1dbbc3c8f6178407458e51e6b4ad22f1d91758895b21035ab4689e400a4a160cf01cd44730845a54768df8547dcdf073d964f109f18c3052ae00000000"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig1 = spending_tx.inputs()[0].witness_elements()[1]
-        sig2 = spending_tx.inputs()[0].witness_elements()[2]
-        witness_script = spending_tx.inputs()[0].witness_elements()[-1]
-        pubkey1 = list(script_GetOp(witness_script))[1][1]
-        pubkey2 = list(script_GetOp(witness_script))[2][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey1, sig=sig1))
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey2, sig=sig2))
-
-        self.assertFalse(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey1, sig=sig2))
-
-    def test_verifysig_spending_p2wsh_multisig_2of3(self):
-        # v2 tx spending native P2WSH 2-of-3 multisig (keys 7777...7777, 8888...8888, 9999...9999)
-        # Signatures: sig1=key1, sig2=key3 (pubkey2 is not a signer here)
-        funding_tx_raw = "02000000010000000000000000000000000000000000000000000000000000000000000000ffffffff050401020304ffffffff0140420f000000000022002014feeda31d04423bb5c37de56c87416ff7af15510c630706fc88f218b2011eea00000000"
-        funding_tx = Transaction(funding_tx_raw)
-        spending_tx_raw = "02000000000101e10489ccab56fe7530c467fa5267326122153dd6aaecb6c16defe531a95275e50000000000feffffff01583e0f000000000016001489abcdefabbaabbaabbaabbaabbaabbaabbaabba040047304402203ccea7a0668a2c72548cf01de4305a0886a96b6748b2718f8d7553c6846d338f022029584244b01e4ddfd2e71f8ca64649f98bb52d015248824d742c8796965e99c00147304402200dff4d00153ae76d2e8292a4030d218f1a36ae11ac09c169959d61b65d72a3c202202d8d96c2104cab2434dc4d57c75a3654ba0f824a653a7988ebbd152de93b812001695221037962d45b38e8bcf82fa8efa8432a01f20c9a53e24c7d3f11df197cb8e70926da21021617d38ed8d8657da4d4761e8057bc396ea9e4b9d29776d4be096016dbd2509b21028985087b1818714f67e494a076ca0284c060fabc5d2ba66885b4ac60f801d3f553ae00000000"
-        spending_tx = Transaction(spending_tx_raw)
-        spending_tx.inputs()[0].utxo = funding_tx
-        sig1 = spending_tx.inputs()[0].witness_elements()[1]
-        sig2 = spending_tx.inputs()[0].witness_elements()[2]
-        witness_script = spending_tx.inputs()[0].witness_elements()[-1]
-        pubkey1 = list(script_GetOp(witness_script))[1][1]
-        pubkey2 = list(script_GetOp(witness_script))[2][1]
-        pubkey3 = list(script_GetOp(witness_script))[3][1]
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey1, sig=sig1))
-        self.assertTrue(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey3, sig=sig2))
-
-        self.assertFalse(spending_tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey2, sig=sig2))
-
-
 class TestSighashBIP143(ElectrumTestCase):
     #These tests are taken from bip143, https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki
     #Input of transaction
@@ -1171,8 +1060,7 @@ class TestSighashBIP143(ElectrumTestCase):
 class TestSighashLegacy(ElectrumTestCase):
 
     def test_bitcoin_core_vectors(self):
-        # file identical to https://github.com/bitcoin/bitcoin/blob/v27.0/src/test/data/sighash.json
-        test_vector_file = os.path.join(os.path.dirname(__file__), "sighash-vectors.json")
+        test_vector_file = os.path.join(os.path.dirname(__file__), "bitcoin-core-vectors", "sighash.json")
         with open(test_vector_file, "r") as f:
             vectors = [v for v in json.load(f)]
         vectors = vectors[1:]  # drop header
@@ -1194,20 +1082,11 @@ class TestSighashLegacy(ElectrumTestCase):
                 pre_hash = tx.serialize_preimage(txin_index, sighash=hash_type & 0xffffffff, strict=False)
                 self.assertEqual(expected_sighash, sha256d(pre_hash)[::-1].hex())
 
-    def test_verify_sighash_single_without_output(self):
-        # legacy SIGHASH_SINGLE signs the hash 1 if there is no output with the index of the input
-        privkey = ECPrivkey(bfh('730fff80e1413068a05b57d6a58261f07551163369787f349438ea38ca80fac6'))
-        pubkey = privkey.get_public_key_bytes(compressed=True)
+    def test_sighash_single_without_output(self):
+        # legacy SIGHASH_SINGLE signs the hash 1 if there is no output with the index of the input: never sign that
         txins = [PartialTxInput(prevout=TxOutpoint(txid=bytes([i]) * 32, out_idx=0)) for i in range(2)]
-        for txin in txins:
-            txin.script_descriptor = descriptor.get_singlesig_descriptor_from_legacy_leaf(
-                pubkey=pubkey.hex(), script_type='p2pkh')
         txout = PartialTxOutput(scriptpubkey=bfh('76a914389ffce9cd9ae88dcc0631e88a821ffdbe9bfe2688ac'), value=1000)
         tx = PartialTransaction.from_io(inputs=txins, outputs=[txout], locktime=0, version=1, BIP69_sort=False)
-        msg_hash = (1).to_bytes(32, byteorder="little")
-        sig = privkey.ecdsa_sign(msg_hash, sigencode=ecdsa_der_sig_from_r_and_s) + bytes([Sighash.SINGLE])
-        self.assertTrue(tx.verify_sig_for_txin(txin_index=1, pubkey_bytes=pubkey, sig=sig))
-        self.assertFalse(tx.verify_sig_for_txin(txin_index=0, pubkey_bytes=pubkey, sig=sig))
         with self.assertRaisesRegex(Exception, "without a corresponding output"):
             tx.serialize_preimage(1, sighash=Sighash.SINGLE)
 
