@@ -396,6 +396,9 @@ class Blockchain(Logger):
         if not parent.can_connect(header, check_height=False):
             raise Exception("forking header does not connect to parent chain")
         forkpoint = header['block_height']
+        max_reorg = getattr(constants.net, 'MAX_REORG_DEPTH', None)
+        if max_reorg and parent.height() - forkpoint >= max_reorg:
+            raise InvalidHeader(f"fork depth {parent.height() - forkpoint} exceeds MAX_REORG_DEPTH ({max_reorg})")
         self = Blockchain(
             bc_mgr=parent.bc_mgr,
             forkpoint=forkpoint,
@@ -580,6 +583,10 @@ class Blockchain(Logger):
         if self.parent is None:
             return False
         if self.parent.get_chainwork() >= self.get_chainwork():
+            return False
+        max_reorg = getattr(constants.net, 'MAX_REORG_DEPTH', None)
+        if max_reorg and self.parent.height() - self.forkpoint >= max_reorg:
+            self.logger.warning(f"refusing swap: fork depth {self.parent.height() - self.forkpoint} >= MAX_REORG_DEPTH ({max_reorg})")
             return False
         self.logger.info(f"swapping {self.forkpoint} {self.parent.forkpoint}")
         parent_branch_size = self.parent.height() - self.forkpoint + 1

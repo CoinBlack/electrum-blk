@@ -1098,7 +1098,7 @@ class Transaction:
         strict: bool = True,  # enforce policy/standardness
     ) -> bytes:
         nVersion = int.to_bytes(self.version, length=4, byteorder="little", signed=True)
-        nTime = int.to_bytes(self.time, length=4, byteorder="little", signed=True)
+        nTime = int.to_bytes(self.time, length=4, byteorder="little", signed=False)
         nLocktime = int.to_bytes(self.locktime, length=4, byteorder="little", signed=False)
         inputs = self.inputs()
         outputs = self.outputs()
@@ -1250,7 +1250,7 @@ class Transaction:
         """
         self.deserialize()
         nVersion = int.to_bytes(self.version, length=4, byteorder="little", signed=True).hex()
-        nTime = int.to_bytes(self.time, length=4, byteorder="little", signed=True).hex()
+        nTime = int.to_bytes(self.time, length=4, byteorder="little", signed=False).hex()
         nLocktime = int.to_bytes(self.locktime, length=4, byteorder="little", signed=False).hex()
         inputs = self.inputs()
         outputs = self.outputs()
@@ -2299,6 +2299,7 @@ class PartialTransaction(Transaction):
                        for txin in tx.inputs()]
         res._outputs = [PartialTxOutput.from_txout(txout) for txout in tx.outputs()]
         res.version = tx.version
+        res.time = tx.time
         res.locktime = tx.locktime
         return res
 
