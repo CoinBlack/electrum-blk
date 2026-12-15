@@ -331,10 +331,10 @@ class Blockchain(Logger):
         """Check if block is Proof-of-Stake."""
         if constants.net is constants.BitcoinRegtest:
             return False
-        if header.get('version', 0) > 6:
-            return header.get('nonce', 0) == 0
         if header.get('block_height', 0) > constants.net.LAST_POW_BLOCK:
             return True
+        if header.get('version', 0) > 6:
+            return header.get('nonce', 0) == 0
         return False
 
     def get_max_child(self) -> Optional[int]:
@@ -463,8 +463,6 @@ class Blockchain(Logger):
         elif is_v2:
             if version < 7 or version >= 0x80000000:
                 raise InvalidHeader(f"bad block version {version} at height {height} (Protocol V2 requires version >= 7)")
-            if version != 7 and (version & 0xE0000000) != 0x20000000:
-                raise InvalidHeader(f"bad BIP9 block version {version:#x} at height {height}")
         else:
             if not (1 <= version <= 6):
                 raise InvalidHeader(f"bad pre-V2 block version {version} at height {height}")
@@ -489,7 +487,7 @@ class Blockchain(Logger):
         # Blackcoin Core GetTargetLimit & CheckProofOfWork
         hdr_target = cls.bits_to_target(header.get('bits'))
         if is_pos:
-            max_limit = constants.net.POS_LIMITV2 if height >= constants.net.FIRST_POSV2_BLOCK else constants.net.POS_LIMIT
+            max_limit = constants.net.POS_LIMITV2 if is_v2 else constants.net.POS_LIMIT
         else:
             max_limit = constants.net.POW_LIMIT
         if hdr_target > max_limit:

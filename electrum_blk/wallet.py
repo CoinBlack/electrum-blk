@@ -969,11 +969,11 @@ class Abstract_Wallet(ABC, Logger, EventListener):
                     v_out_mine += txout.value
                     is_relevant = True
         delta = v_out_mine - v_in_mine
-        if v_in is not None:
+        if v_in is not None and not tx.is_coinstake():  # Blackcoin
             fee = v_in - v_out
         else:
             fee = None
-        if fee is None and isinstance(tx, PartialTransaction):
+        if fee is None and isinstance(tx, PartialTransaction) and not tx.is_coinstake():  # Blackcoin
             fee = tx.get_fee()
         return TxWalletDelta(
             is_relevant=is_relevant,
@@ -1036,19 +1036,19 @@ class Abstract_Wallet(ABC, Logger, EventListener):
                         num_blocks_remainining = tx_mined_status.wanted_height - self.adb.get_local_height()
                         num_blocks_remainining = max(0, num_blocks_remainining)
                         status = _('Local (future: {})').format(_('in {} blocks').format(num_blocks_remainining))
-                    can_broadcast = self.network is not None
+                    can_broadcast = self.network is not None and not tx.is_coinstake()  # Blackcoin
                     # Blackcoin: Replace-By-Fee (BIP-125) is disabled and False
                     can_bump = False
             else:
                 status = _("Signed")
-                can_broadcast = self.network is not None
+                can_broadcast = self.network is not None and not tx.is_coinstake()  # Blackcoin
         else:
             assert isinstance(tx, PartialTransaction)
             s, r = tx.signature_count()
             status = _("Unsigned") if s == 0 else _('Partially signed') + ' (%d/%d)' % (s, r)
 
         if is_relevant:
-            if tx_wallet_delta.is_all_input_ismine:
+            if tx_wallet_delta.is_all_input_ismine and not tx.is_coinstake():  # Blackcoin
                 assert fee is not None
                 amount = tx_wallet_delta.delta + fee
             else:

@@ -969,6 +969,10 @@ class AddressSynchronizer(Logger, EventListener):
         # check if stored fee is available
         fee = self.db.get_tx_fee(txid, trust_server=False)
         if fee is not None:
+            if fee < 0:
+                # Heal stale negative fees cached for coinstake txs
+                self.db.add_tx_fee_we_calculated(txid, None)
+                return None
             return fee
         # delete server-sent fee for confirmed txns
         confirmed = self.get_tx_height(txid).conf > 0
@@ -1000,7 +1004,7 @@ class AddressSynchronizer(Logger, EventListener):
                 v_in += value
         for txout in tx.outputs():
             v_out += txout.value
-        if v_in is not None:
+        if v_in is not None and not tx.is_coinstake():  # Blackcoin
             fee = v_in - v_out
         else:
             fee = None
@@ -1094,7 +1098,7 @@ class AddressSynchronizer(Logger, EventListener):
             v = utxo.value_sats()
             tx_height = utxo.block_height
             is_cb = utxo.is_coinbase_output()
-            if is_cb and tx_height + constants.net.COINBASE_MATURITY > mempool_height:
+            if is_cb and (tx_height <= 0 or tx_height + constants.net.COINBASE_MATURITY > mempool_height):
                 x += v
             elif tx_height > 0:
                 c += v
@@ -1169,7 +1173,7 @@ class AddressSynchronizer(Logger, EventListener):
                 if nonlocal_only and txo.block_height in (TX_HEIGHT_LOCAL, TX_HEIGHT_FUTURE):
                     continue
                 if (mature_only and txo.is_coinbase_output()
-                        and txo.block_height + constants.net.COINBASE_MATURITY > mempool_height):
+                        and (txo.block_height <= 0 or txo.block_height + constants.net.COINBASE_MATURITY > mempool_height)):
                     continue
                 coins.append(txo)
                 continue

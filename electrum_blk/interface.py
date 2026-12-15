@@ -615,6 +615,7 @@ class Interface(Logger, EventListener):
         self._blockchain = None  # type: Optional[Blockchain]
         self.bc_mgr = network.bc_mgr
         self.requested_chunks = set()  # type: Set[int]
+        self._backfill_task = None  # Blackcoin: full_header_sync task
         self.network = network
         self.session = None  # type: Optional[NotificationSession]
         self._ipaddr_bucket = None
@@ -1203,15 +1204,18 @@ class Interface(Logger, EventListener):
             await self.network.switch_lagging_interface()
             if (self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC
                     and self.is_main_server()
-                    and not getattr(self.blockchain, '_backfill_complete', False)
-                    and getattr(self, '_backfill_task', None) is None):
+                    and self._blockchain is not None
+                    and not getattr(self._blockchain, '_backfill_complete', False)
+                    and self._backfill_task is None):
                 self._backfill_task = await self.taskgroup.spawn(self._backfill_checkpoint_headers())
             await self.taskgroup.spawn(self._maybe_send_noise())
 
     async def _backfill_checkpoint_headers(self) -> None:
         try:
             while self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC:
-                missing = self.blockchain.get_missing_checkpoint_chunks(max_count=10)
+                if self._blockchain is None:
+                    return
+                missing = self._blockchain.get_missing_checkpoint_chunks(max_count=10)
                 if not missing:
                     self.logger.info("full_header_sync: all checkpoint chunks are present and verified on disk.")
                     return
@@ -1220,24 +1224,10 @@ class Interface(Logger, EventListener):
                     continue
                 self.logger.info(f"full_header_sync: backfilling checkpoint chunks {missing[0]}..{missing[-1]}")
                 async with OldTaskGroup() as group:
-                    tasks = []
                     for idx in missing:
-                        if idx in self._requested_chunks:
-                            continue
-                        self._requested_chunks.add(idx)
-                        tasks.append((idx, await group.spawn(
-                            self.get_block_headers(start_height=idx * CHUNK_SIZE, count=CHUNK_SIZE)
-                        )))
-                try:
-                    async with self.network.bhi_lock:
-                        for idx, task in tasks:
-                            headers = task.result()
-                            conn = self.blockchain.connect_chunk(idx, data=b"".join(headers))
-                            if not conn:
-                                raise RequestCorrupted(f"backfill chunk {idx} failed verification")
-                finally:
-                    for idx, _ in tasks:
-                        self._requested_chunks.discard(idx)
+                        await group.spawn(
+                            self.request_chunk_below_max_checkpoint(height=idx * CHUNK_SIZE)
+                        )
                 util.trigger_callback('blockchain_updated')
                 await asyncio.sleep(0.05)
         finally:
@@ -1394,6 +1384,11 @@ class Interface(Logger, EventListener):
         # this is a new fork we don't yet have
         height = bad + 1
         self.logger.info(f"new fork at bad height {bad}")
+        # Blackcoin: reject forks deeper than MAX_REORG_DEPTH
+        if bh - bad >= constants.net.MAX_REORG_DEPTH:
+            raise GracefulDisconnect(
+                f"rejected fork at height {bad}: depth {bh - bad} >= {constants.net.MAX_REORG_DEPTH}"
+            )
         b = self._blockchain.fork(bad_header)  # type: Blockchain
         self._blockchain = b
         assert b.forkpoint == bad
