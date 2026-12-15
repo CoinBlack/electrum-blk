@@ -236,7 +236,7 @@ git submodule update --init --force
 info "preparing electrum-locale."
 "$CONTRIB/locale/build_cleanlocale.sh" || fail "Could not prepare the locale"
 # we want the binary to have only compiled (.mo) locale files; not source (.po) files
-rm -r "$PROJECT_ROOT/electrum/locale/locale"/*/electrum.po
+rm -r "$PROJECT_ROOT/electrum_blk/locale/locale"/*/electrum.po
 
 
 # opt out of compiling C extensions
@@ -280,7 +280,7 @@ info "Building $PACKAGE..."
 pip_install . > /dev/null || fail "Could not build $PACKAGE"
 # pyinstaller needs to be able to "import electrum_ecc", for which we need libsecp256k1:
 # (or could try "pip install -e" instead)
-cp electrum/libsecp256k1.*.dylib "$VENV_DIR/lib/python$PY_VER_MAJOR/site-packages/electrum_ecc/"
+cp electrum_blk/libsecp256k1.*.dylib "$VENV_DIR/lib/python$PY_VER_MAJOR/site-packages/electrum_ecc/"
 
 # strip debug symbols of some compiled libs
 # - hidapi (hid.cpython-39-darwin.so) in particular is not reproducible without this
