@@ -615,7 +615,7 @@ class Interface(Logger, EventListener):
         self._blockchain = None  # type: Optional[Blockchain]
         self.bc_mgr = network.bc_mgr
         self.requested_chunks = set()  # type: Set[int]
-        self._backfill_task = None  # Blackcoin: full_header_sync task
+        self._backfill_task = None  # type: Optional[asyncio.Task]  # Blackcoin: full_header_sync task
         self.network = network
         self.session = None  # type: Optional[NotificationSession]
         self._ipaddr_bucket = None
@@ -1384,7 +1384,7 @@ class Interface(Logger, EventListener):
         height = bad + 1
         self.logger.info(f"new fork at bad height {bad}")
         # Blackcoin: reject forks deeper than MAX_REORG_DEPTH
-        if bh - bad >= constants.net.MAX_REORG_DEPTH:
+        if constants.net.MAX_REORG_DEPTH and bh - bad >= constants.net.MAX_REORG_DEPTH:
             raise GracefulDisconnect(
                 f"rejected fork at height {bad}: depth {bh - bad} >= {constants.net.MAX_REORG_DEPTH}"
             )

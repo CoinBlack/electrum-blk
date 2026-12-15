@@ -81,20 +81,29 @@ class AbstractNet:
     XPRV_HEADERS_INV: Mapping[int, str]
     XPUB_HEADERS: Mapping[str, int]
     XPUB_HEADERS_INV: Mapping[int, str]
+    MAX_REORG_DEPTH: Optional[int] = None
+
+    _cached_max_checkpoint: Optional[Tuple[object, int]] = None
 
     @classmethod
     def max_checkpoint(cls) -> int:
-        if not cls.CHECKPOINTS:
+        cps = cls.CHECKPOINTS
+        if not cps:
             return 0
+        cached = cls.__dict__.get('_cached_max_checkpoint')
+        if cached is not None and cached[0] is cps:
+            return cached[1]
         # Only 2016-block chunk boundaries ((index + 1) * 2016 - 1) can serve as
         # the sparse-header sync frontier, because verify_chunk(idx) needs the
         # previous chunk's final hash. Milestone checkpoints above this height
         # are still enforced by verify_chunk(), can_connect(), and startup checks.
         valid_heights = [
-            int(k) for k, v in cls.CHECKPOINTS.items()
+            int(k) for k, v in cps.items()
             if v and v != "0" and (int(k) + 1) % 2016 == 0
         ]
-        return max(valid_heights, default=0)
+        res = max(valid_heights, default=0)
+        cls._cached_max_checkpoint = (cps, res)
+        return res
 
     @classmethod
     def rev_genesis_bytes(cls) -> bytes:

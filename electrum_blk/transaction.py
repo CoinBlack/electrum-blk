@@ -1176,11 +1176,8 @@ class Transaction:
                 amount = int.to_bytes(txin.value_sats(), length=8, byteorder="little", signed=False)
                 nSequence = int.to_bytes(txin.nsequence, length=4, byteorder="little", signed=False)
                 nHashType = int.to_bytes(sighash, length=4, byteorder="little", signed=False)
-                # Blackcoin: match Core SignatureHash() signed int32_t version < 2 check
-                if self.version < 2:
-                    preimage = nVersion + nTime + hashPrevouts + hashSequence + outpoint + scriptCode + amount + nSequence + hashOutputs + nLocktime + nHashType
-                else:
-                    preimage = nVersion + hashPrevouts + hashSequence + outpoint + scriptCode + amount + nSequence + hashOutputs + nLocktime + nHashType
+                # Blackcoin: include nTime for signed int32_t version < 2
+                preimage = nVersion + (nTime if self.version < 2 else b"") + hashPrevouts + hashSequence + outpoint + scriptCode + amount + nSequence + hashOutputs + nLocktime + nHashType
                 return preimage
         else:  # legacy sighash (pre-segwit)
             # see https://github.com/bitcoin/bitcoin/blob/f86c614e69256b9814c27b0dd096ee46daa71aa3/src/script/interpreter.cpp#L1338
@@ -1206,11 +1203,8 @@ class Transaction:
             else:
                 txouts = var_int(len(outputs)) + b"".join(o.serialize_to_network() for o in outputs)
             nHashType = int.to_bytes(sighash, length=4, byteorder="little", signed=False)
-            # Blackcoin
-            if self.version < 2:
-                preimage = nVersion + nTime + txins + txouts + nLocktime + nHashType
-            else:
-                preimage = nVersion + txins + txouts + nLocktime + nHashType
+            # Blackcoin: include nTime for signed int32_t version < 2
+            preimage = nVersion + (nTime if self.version < 2 else b"") + txins + txouts + nLocktime + nHashType
             return preimage
         raise Exception("should not reach this")
 

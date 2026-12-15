@@ -412,9 +412,9 @@ class Blockchain(Logger):
         if not parent.can_connect(header, check_height=False):
             raise Exception("forking header does not connect to parent chain")
         forkpoint = header['block_height']
-        max_reorg = getattr(constants.net, 'MAX_REORG_DEPTH', None)
+        max_reorg = constants.net.MAX_REORG_DEPTH
         if max_reorg and parent.height() - forkpoint >= max_reorg:
-            raise InvalidHeader(f"fork depth {parent.height() - forkpoint} exceeds MAX_REORG_DEPTH ({max_reorg})")
+            raise InvalidHeader(f"fork depth {parent.height() - forkpoint} >= MAX_REORG_DEPTH ({max_reorg})")
         self = Blockchain(
             bc_mgr=parent.bc_mgr,
             forkpoint=forkpoint,
@@ -474,10 +474,6 @@ class Blockchain(Logger):
 
         is_pos = cls.ispos(header)
 
-        # Blackcoin Core ContextualCheckBlockHeader: reject PoW after LAST_POW_BLOCK
-        if height > constants.net.LAST_POW_BLOCK and not is_pos:
-            raise InvalidHeader(f"proof-of-work rejected at height {height} > LAST_POW_BLOCK ({constants.net.LAST_POW_BLOCK})")
-
         # Blackcoin Core ContextualCheckBlockHeader / CheckStakeBlockTimestamp: stake timestamp mask in Protocol V2+
         if is_pos and is_v2 and hasattr(constants.net, 'STAKE_TIMESTAMP_MASK'):
             if (timestamp & constants.net.STAKE_TIMESTAMP_MASK) != 0:
@@ -491,10 +487,7 @@ class Blockchain(Logger):
 
         # Blackcoin Core GetTargetLimit & CheckProofOfWork
         hdr_target = cls.bits_to_target(header.get('bits'))
-        if is_pos:
-            max_limit = constants.net.POS_LIMITV2 if is_v2 else constants.net.POS_LIMIT
-        else:
-            max_limit = constants.net.POW_LIMIT
+        max_limit = cls.get_limit(timestamp, constants.net, is_pos)
         if hdr_target > max_limit:
             raise InvalidHeader(f"bits target exceeds limit at height {height}")
         if not is_pos and (height == 0 or version > 6):
@@ -598,7 +591,7 @@ class Blockchain(Logger):
             return False
         if self.parent.get_chainwork() >= self.get_chainwork():
             return False
-        max_reorg = getattr(constants.net, 'MAX_REORG_DEPTH', None)
+        max_reorg = constants.net.MAX_REORG_DEPTH
         if max_reorg and self.parent.height() - self.forkpoint >= max_reorg:
             self.logger.warning(f"refusing swap: fork depth {self.parent.height() - self.forkpoint} >= MAX_REORG_DEPTH ({max_reorg})")
             return False
