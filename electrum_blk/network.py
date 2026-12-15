@@ -908,6 +908,8 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
             i.mark_as_main_server()
             try:
                 await i.taskgroup.spawn(self._request_server_info(i))
+                # Resume --full-sync checkpoint backfill immediately on newly promoted main server.
+                await i.maybe_start_checkpoint_backfill()
             except RuntimeError as e:  # see #7677
                 if len(e.args) >= 1 and e.args[0] == 'task group terminated':
                     self.logger.warning(f"tried to switch to {server} but interface.taskgroup is already dead.")

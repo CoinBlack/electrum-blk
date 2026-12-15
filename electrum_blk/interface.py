@@ -1202,13 +1202,17 @@ class Interface(Logger, EventListener):
             util.trigger_callback('network_updated')
             await self.network.switch_unwanted_fork_interface()
             await self.network.switch_lagging_interface()
-            best_chain = self.bc_mgr.get_best_chain()
-            if (self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC
-                    and self.is_main_server()
-                    and not getattr(best_chain, '_backfill_complete', False)
-                    and self._backfill_task is None):
-                self._backfill_task = await self.taskgroup.spawn(self._backfill_checkpoint_headers())
+            await self.maybe_start_checkpoint_backfill()
             await self.taskgroup.spawn(self._maybe_send_noise())
+
+    async def maybe_start_checkpoint_backfill(self) -> None:
+        # Resume --full-sync checkpoint backfill on initial sync and after main-server failover.
+        best_chain = self.bc_mgr.get_best_chain()
+        if (self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC
+                and self.is_main_server()
+                and not getattr(best_chain, '_backfill_complete', False)
+                and self._backfill_task is None):
+            self._backfill_task = await self.taskgroup.spawn(self._backfill_checkpoint_headers())
 
     async def _backfill_checkpoint_headers(self) -> None:
         try:

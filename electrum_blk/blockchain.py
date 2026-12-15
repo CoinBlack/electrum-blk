@@ -518,12 +518,19 @@ class Blockchain(Logger):
                 raise InvalidHeader(f"missing previous header at height {start_height - 1}")
         else:
             prev_header_hash = '00' * 32
+        # Track up to the last two headers per PoS/PoW type within this unsaved chunk
+        # so hybrid PoW/PoS target walks (e.g. testnet) hit memory instead of sparse disk gaps.
+        in_chunk_by_type: dict[bool, list[dict]] = {True: [], False: []}
         for i in range(num):
             height = start_height + i
             raw_header = data[i*HEADER_SIZE : (i+1)*HEADER_SIZE]
             header = deserialize_header(raw_header, height)
+            hdr_ispos = self.ispos(header)
             if prev_header is not None and pprev_header is not None:
-                target = self.get_target(height, ispos=self.ispos(header), prev=prev_header, pprev=pprev_header)
+                target = self.get_target(
+                    height, ispos=hdr_ispos, prev=prev_header, pprev=pprev_header,
+                    in_chunk_by_type=in_chunk_by_type, chunk_start=start_height,
+                )
             elif height <= 2:
                 target = constants.net.POW_LIMIT
             elif height - 2 <= constants.net.max_checkpoint():
@@ -534,6 +541,9 @@ class Blockchain(Logger):
             if expected_hash == "0":
                 expected_hash = None
             prev_header_hash = self.verify_header(header, prev_header_hash, target, expected_header_hash=expected_hash)
+            in_chunk_by_type[hdr_ispos].append(header)
+            if len(in_chunk_by_type[hdr_ispos]) > 2:
+                del in_chunk_by_type[hdr_ispos][0]
             pprev_header = prev_header
             prev_header = header
 
@@ -761,8 +771,67 @@ class Blockchain(Logger):
         else:
             return net.POW_LIMIT
 
+    @with_lock
+    def _find_prev_header_of_type(self, max_height: int, ispos: bool) -> Optional[dict]:
+        """Walk backwards from max_height (inclusive) using buffered 80 KiB reads
+        to find the most recent header matching `ispos` (or genesis at height 0).
+        Avoids per-block open/seek/read syscalls across long PoS/PoW gaps on hybrid
+        testnet chains (which otherwise stall the asyncio event loop).
+        Returns None if a sparse/missing gap is encountered before a match.
+        """
+        if max_height < 0:
+            return None
+        if max_height < self.forkpoint:
+            return self.parent._find_prev_header_of_type(max_height, ispos)
+        if max_height > self.height():
+            return None
+        net = constants.net
+        name = self.path()
+        self.assert_headers_file_available(name)
+        batch_headers = 1024  # 80 KiB per read
+        empty_hdr = bytes(HEADER_SIZE)
+        with open(name, 'rb') as f:
+            cur_h = max_height
+            while cur_h >= self.forkpoint:
+                start_h = max(self.forkpoint, cur_h - batch_headers + 1)
+                count = cur_h - start_h + 1
+                f.seek((start_h - self.forkpoint) * HEADER_SIZE)
+                buf = f.read(count * HEADER_SIZE)
+                if len(buf) != count * HEADER_SIZE:
+                    return None
+                for i in range(count - 1, -1, -1):
+                    h = start_h + i
+                    off = i * HEADER_SIZE
+                    raw = buf[off : off + HEADER_SIZE]
+                    if raw == empty_hdr:
+                        return None
+                    if h == 0:
+                        return deserialize_header(raw, 0)
+                    if net is constants.BitcoinRegtest:
+                        hdr_ispos = False
+                    elif h > net.LAST_POW_BLOCK:
+                        hdr_ispos = True
+                    else:
+                        ver = int.from_bytes(raw[0:4], 'little', signed=True)
+                        nonce = int.from_bytes(raw[76:80], 'little')
+                        hdr_ispos = (ver > 6 and nonce == 0)
+                    if hdr_ispos == ispos:
+                        return deserialize_header(raw, h)
+                cur_h = start_h - 1
+        if self.parent is not None:
+            return self.parent._find_prev_header_of_type(self.forkpoint - 1, ispos)
+        return None
+
     # Blackcoin
-    def get_target(self, height: int, ispos: bool, prev=None, pprev=None) -> int:
+    def get_target(
+        self,
+        height: int,
+        ispos: bool,
+        prev=None,
+        pprev=None,
+        in_chunk_by_type: Optional[Mapping[bool, Sequence[dict]]] = None,
+        chunk_start: Optional[int] = None,
+    ) -> int:
         net = constants.net
 
         if height <= 2:
@@ -781,26 +850,42 @@ class Blockchain(Logger):
             return 0
         if ispos != self.ispos(prev) or ispos != self.ispos(pprev):
             # Blackcoin Core GetLastBlockIndex(pindexLast, fProofOfStake): walk backwards to find
-            # the last two blocks of the same PoS/PoW type when headers are available on disk
+            # the last two blocks of the same PoS/PoW type when headers are available on disk.
+            # Uses in-chunk cache + buffered backward reads to avoid stalling on long PoS/PoW gaps.
             last_ts = prev.get('timestamp')
-            cur_h = prev.get('block_height', height - 1)
-            cur = prev
-            while cur is not None and cur_h > 0 and self.ispos(cur) != ispos:
-                cur_h -= 1
-                cur = pprev if cur_h == pprev.get('block_height') else self.read_header(cur_h)
+            prev_h = prev.get('block_height', height - 1)
+            pprev_h = pprev.get('block_height', height - 2)
+
+            def _find_prev(max_h: int) -> Optional[dict]:
+                if max_h < 0:
+                    return None
+                if in_chunk_by_type is not None:
+                    for hdr in reversed(in_chunk_by_type.get(ispos, ())):
+                        if hdr.get('block_height', -1) <= max_h:
+                            return hdr
+                if prev_h <= max_h and self.ispos(prev) == ispos:
+                    return prev
+                if pprev_h <= max_h and self.ispos(pprev) == ispos:
+                    return pprev
+                disk_max_h = max_h
+                if chunk_start is not None and max_h >= chunk_start:
+                    # Nothing in [chunk_start, max_h] matched in_chunk_by_type.
+                    if chunk_start == 0:
+                        return {'block_height': 0}  # genesis sentinel
+                    disk_max_h = chunk_start - 1
+                return self._find_prev_header_of_type(disk_max_h, ispos)
+
+            cur = _find_prev(prev_h)
             if cur is None:
                 return 0
+            cur_h = cur.get('block_height', 0)
             if cur_h == 0:
                 return self.get_limit(last_ts, net, ispos)
             prev = cur
-            cur_h -= 1
-            cur = pprev if cur_h == pprev.get('block_height') else self.read_header(cur_h)
-            while cur is not None and cur_h > 0 and self.ispos(cur) != ispos:
-                cur_h -= 1
-                cur = self.read_header(cur_h)
+            cur = _find_prev(cur_h - 1)
             if cur is None:
                 return 0
-            if cur_h == 0:
+            if cur.get('block_height', 0) == 0:
                 return self.get_limit(last_ts, net, ispos)
             pprev = cur
 
