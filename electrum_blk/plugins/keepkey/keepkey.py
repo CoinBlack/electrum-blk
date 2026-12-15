@@ -193,7 +193,7 @@ class KeepKeyPlugin(HW_PluginBase):
         return client
 
     def get_coin_name(self):
-        return "Testnet" if constants.net.TESTNET else "Bitcoin"
+        return "Blackcoin Testnet" if constants.net.TESTNET else "Blackcoin"
 
     @runs_in_hwd_thread
     def _initialize_device(self, settings, method, device_id, handler):

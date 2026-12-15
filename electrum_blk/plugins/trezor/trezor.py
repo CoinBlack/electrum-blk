@@ -505,6 +505,8 @@ class TrezorPlugin(HW_PluginBase):
             return t
         tx.deserialize()
         t.version = tx.version
+        if tx.version < 2 and hasattr(t, 'timestamp'):  # Blackcoin: v1 prev_tx nTime
+            t.timestamp = tx.time
         t.lock_time = tx.locktime
         t.inputs = self.tx_inputs(tx)
         t.bin_outputs = [
