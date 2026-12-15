@@ -345,3 +345,6 @@ assert len(NETS_LIST) == len(set([chain.config_key() for chain in NETS_LIST])), 
 
 # don't import net directly, import the module instead (so that net is singleton)
 net = BitcoinMainnet  # type: Type[AbstractNet]
+
+# Blackcoin: submarine swaps and Nostr discovery are disabled.
+SWAPS_ENABLED = False

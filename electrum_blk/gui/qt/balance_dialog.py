@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QWidget, QGridLayo
 from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QPen, QPainter, QPixmap
 
+from electrum_blk import constants
 from electrum_blk.i18n import _
 from electrum_blk.gui.messages import MSG_LN_UTXO_RESERVE
 
@@ -263,7 +264,7 @@ class BalanceDialog(WindowModalDialog):
         vbox.addLayout(grid)
         vbox.addStretch(1)
         buttons = [CloseButton(self)]
-        if self.window.wallet.has_lightning():
+        if self.window.wallet.has_lightning() and constants.SWAPS_ENABLED:
             swap_button = QPushButton(_('Swap'))
             swap_button.clicked.connect(lambda: self.window.run_swap_dialog())
             buttons.insert(0, swap_button)

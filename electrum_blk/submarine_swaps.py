@@ -306,6 +306,9 @@ class SwapManager(Logger):
         self.pairs_updated = asyncio.Event()
 
     def start_network(self, network: 'Network'):
+        if not constants.SWAPS_ENABLED:
+            self.logger.info('start_network: submarine swaps are disabled for Blackcoin.')
+            return
         assert network
         if self.network is not None:
             self.logger.info('start_network: already started')

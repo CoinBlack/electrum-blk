@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QIntValidator
 
+from electrum_blk import constants
 from electrum_blk.i18n import _
 from electrum_blk.interface import ServerAddr, PREFERRED_NETWORK_PROTOCOL
 from electrum_blk.network import Network, ProxySettings, is_valid_host, is_valid_port
@@ -617,10 +618,15 @@ class NostrWidget(QWidget, QtEventListener):
         reset_button.clicked.connect(self.reset_relays)
         buttons = Buttons(self.relay_edit, self.add_button, remove_button, reset_button)
         vbox.addLayout(buttons)
+        if not constants.SWAPS_ENABLED:
+            tooltip = _("Submarine swaps and Nostr discovery are disabled for Blackcoin.")
+            for w in (nostr_relays_label, self.relays_list, self.relay_edit, self.add_button, remove_button, reset_button):
+                w.setEnabled(False)
+                w.setToolTip(tooltip)
         self.update_list()
 
     def on_relay_edited(self, text):
-        self.add_button.setEnabled(is_valid_websocket_url(text))
+        self.add_button.setEnabled(constants.SWAPS_ENABLED and is_valid_websocket_url(text))
 
     def update_list(self):
         self.relays_list.clear()

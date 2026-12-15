@@ -1239,6 +1239,9 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
         channels: Optional[Sequence['Channel']] = None,
         get_coins: Optional[Callable[..., Sequence[PartialTxInput]]] = None,
     ) -> bool:
+        if not constants.SWAPS_ENABLED:
+            self.show_error(_("Submarine swaps are disabled for Blackcoin."))
+            return False
         if not self.network:
             self.show_error(_("You are offline."))
             return False
@@ -2002,6 +2005,9 @@ class ElectrumWindow(QMainWindow, MessageBoxMixin, Logger, QtEventListener):
 
     def init_lightning_dialog(self, close_dialog: Optional[QDialog] = None) -> bool:
         assert not self.wallet.has_lightning()
+        if not self.wallet.can_have_lightning():
+            self.show_error(_("Lightning is not available for this wallet."))
+            return False
         if self.wallet.can_have_deterministic_lightning():
             msg = _(
                 "Lightning is not enabled because this wallet was created with an old version of Electrum. "

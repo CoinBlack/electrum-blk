@@ -12,6 +12,7 @@ from PyQt6.QtGui import QFont, QStandardItem, QBrush, QPainter, QIcon, QHelpEven
 from electrum_blk.i18n import _
 from electrum_blk.lnchannel import AbstractChannel, ChannelBackup, Channel, ChanCloseOption
 from electrum_blk.wallet import Abstract_Wallet
+from electrum_blk import constants
 from electrum_blk.lnutil import LOCAL, REMOTE
 from electrum_blk.lnworker import LNWallet
 from electrum_blk.gui import messages
@@ -361,7 +362,8 @@ class ChannelsList(MyTreeView):
         toolbar, menu = self.create_toolbar_with_menu('')
         self.can_send_label = toolbar.itemAt(0).widget()
         menu.addAction(_('Rebalance channels'), lambda: self.on_rebalance())
-        menu.addAction(read_QIcon('update.png'), _('Submarine swap'), lambda: self.main_window.run_swap_dialog())
+        if constants.SWAPS_ENABLED:
+            menu.addAction(read_QIcon('update.png'), _('Submarine swap'), lambda: self.main_window.run_swap_dialog())
         menu.addSeparator()
         menu.addAction(_("Import channel backup"), lambda: self.main_window.do_process_from_text_channel_backup())
         # only enable menu if has LN. Or we could selectively enable menu items?

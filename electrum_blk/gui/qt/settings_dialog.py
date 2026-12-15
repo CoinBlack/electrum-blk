@@ -115,6 +115,9 @@ class SettingsDialog(QDialog, QtEventListener):
         # lightning
         trampoline_cb = checkbox_from_configvar(self.config.cv.LIGHTNING_USE_GOSSIP)
         trampoline_cb.setChecked(not self.config.LIGHTNING_USE_GOSSIP)
+        if not self.wallet.can_have_lightning():
+            trampoline_cb.setEnabled(False)
+            trampoline_cb.setToolTip(_("Lightning is not supported for Blackcoin."))
 
         def on_trampoline_checked(_x):
             use_trampoline = trampoline_cb.isChecked()
@@ -148,6 +151,9 @@ class SettingsDialog(QDialog, QtEventListener):
 
         msat_cb = checkbox_from_configvar(self.config.cv.BTC_AMOUNTS_PREC_POST_SAT)
         msat_cb.setChecked(self.config.BTC_AMOUNTS_PREC_POST_SAT > 0)
+        if not self.wallet.can_have_lightning():
+            msat_cb.setEnabled(False)
+            msat_cb.setToolTip(_("Lightning is not supported for Blackcoin."))
 
         def on_msat_checked(_x):
             prec = 3 if msat_cb.isChecked() else 0

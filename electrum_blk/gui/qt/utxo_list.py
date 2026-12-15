@@ -31,6 +31,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QFont
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
 
+from electrum_blk import constants
 from electrum_blk.i18n import _
 from electrum_blk.bitcoin import is_address
 from electrum_blk.transaction import PartialTxInput, PartialTxOutput
@@ -243,6 +244,8 @@ class UTXOList(MyTreeView):
                 self._spend_set.clear()
 
     def can_swap_coins(self, coins):
+        if not constants.SWAPS_ENABLED:
+            return False
         # fixme: min and max_amounts are known only after first request
         if self.wallet.lnworker is None:
             return False

@@ -179,6 +179,7 @@ Pane {
                         Layout.columnSpan: 2
                         Layout.fillWidth: true
                         spacing: 0
+                        enabled: false
                         Switch {
                             id: psbtNostr
                             onCheckedChanged: {
@@ -379,6 +380,7 @@ Pane {
                         Layout.fillWidth: true
                         Layout.leftMargin: constants.paddingXLarge
                         Layout.rightMargin: constants.paddingXLarge
+                        enabled: Daemon.currentWallet && Daemon.currentWallet.canHaveLightning
 
                         property var _fees: [500, 1000, 3000, 5000, 10000, 20000, 30000, 50000]
 
@@ -401,6 +403,7 @@ Pane {
                         Layout.columnSpan: 2
                         Layout.fillWidth: true
                         spacing: 0
+                        enabled: Daemon.currentWallet && Daemon.currentWallet.canHaveLightning
                         Switch {
                             id: useTrampolineRouting
                             onCheckedChanged: {
@@ -436,6 +439,7 @@ Pane {
                         Layout.columnSpan: 2
                         Layout.fillWidth: true
                         spacing: 0
+                        enabled: Daemon.currentWallet && Daemon.currentWallet.canHaveLightning
                         Switch {
                             id: useRecoverableChannels
                             onCheckedChanged: {

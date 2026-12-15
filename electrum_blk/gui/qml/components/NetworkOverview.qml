@@ -307,6 +307,7 @@ Pane {
                 Layout.preferredWidth: 1
                 text: qsTr('Nostr Settings');
                 icon.source: '../../icons/nostr.png'
+                enabled: false
                 onClicked: {
                     var dialog = nostrConfig.createObject(root)
                     dialog.open()

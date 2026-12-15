@@ -7,6 +7,7 @@ from PyQt6.QtCore import (pyqtProperty, pyqtSignal, pyqtSlot, QObject, QTimer, p
                           QModelIndex, QVariant)
 from PyQt6.QtGui import QColor
 
+from electrum_blk import constants
 from electrum_blk.i18n import _
 from electrum_blk.bitcoin import DummyAddress
 from electrum_blk.logging import get_logger
@@ -392,6 +393,10 @@ class QESwapHelper(AuthMixin, QObject, QtEventListener):
 
     def run_swap_manager(self):
         self._logger.debug('run_swap_manager')
+        if not constants.SWAPS_ENABLED:
+            self.userinfo = _('Submarine swaps are disabled for Blackcoin.')
+            self.state = QESwapHelper.State.Failed
+            return
         if (lnworker := self._wallet.wallet.lnworker) is None:
             return
         swap_manager = lnworker.swap_manager
