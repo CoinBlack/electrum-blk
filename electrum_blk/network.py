@@ -39,11 +39,11 @@ from contextlib import nullcontext
 
 import aiorpcx
 from aiorpcx import ignore_after, NetAddress
-from aiohttp import ClientResponse
+from aiohttp import ClientResponse, ClientMiddlewareType
 
 from . import util
 from .util import (
-    log_exceptions, ignore_exceptions, OldTaskGroup, make_aiohttp_session,
+    log_exceptions, ignore_exceptions, OldTaskGroup, make_aiohttp_session, read_http_body,
     NetworkRetryManager, error_text_str_to_safe_str, detect_tor_socks_proxy
 )
 from . import constants
@@ -1320,17 +1320,18 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
             headers=None,
             on_finish=None,
             timeout=None,
+            middlewares: Sequence[ClientMiddlewareType] = (),
     ):
-        async def default_on_finish(resp: ClientResponse):
+        async def default_on_finish(resp: ClientResponse) -> bytes:
             resp.raise_for_status()
-            return await resp.text()
+            return await read_http_body(resp)
         if headers is None:
             headers = {}
         if on_finish is None:
             on_finish = default_on_finish
         network = cls.get_instance()
         proxy = network.proxy if network else None
-        async with make_aiohttp_session(proxy, timeout=timeout) as session:
+        async with make_aiohttp_session(proxy, timeout=timeout, middlewares=middlewares) as session:
             if method == 'get':
                 async with session.get(url, params=params, headers=headers) as resp:
                     return await on_finish(resp)
