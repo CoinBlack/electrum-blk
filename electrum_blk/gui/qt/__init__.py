@@ -59,14 +59,6 @@ except (ImportError, RuntimeError) as e:
 else:
     _logger.debug(f"successfully preloaded optional dependency: PyQt6.QtMultimedia")
 
-if platform.is_appimage():
-    # For AppImage, we default to xcb qt backend, for better support of older system.
-    # qt6 normally defaults to QT_QPA_PLATFORM=wayland instead of QT_QPA_PLATFORM=xcb.
-    # However, the wayland QPA plugin requires libwayland-client0>=1.19, which is too new
-    # for debian 11 or ubuntu 20.04. So instead, we default to the X11 integration (and not wayland).
-    # see https://bugreports.qt.io/browse/QTBUG-114635
-    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
-
 from electrum_blk.i18n import _, set_language
 from electrum_blk.plugin import run_hook
 from electrum_blk.util import (UserCancelled, profiler, send_exception_to_crash_reporter,
@@ -638,16 +630,6 @@ class ElectrumGui(BaseElectrumGui, Logger):
     def stop(self):
         self.logger.info('closing GUI')
         self.app.quit_signal.emit()
-
-    @classmethod
-    def version_info(cls):
-        ret = {
-            "qt.version": QtCore.QT_VERSION_STR,
-            "pyqt.version": QtCore.PYQT_VERSION_STR,
-        }
-        if hasattr(PyQt6, "__path__"):
-            ret["pyqt.path"] = ", ".join(PyQt6.__path__ or [])
-        return ret
 
     def do_copy(self, text: str, *, title: str | None = None) -> None:
         self.app.clipboard().setText(text)
