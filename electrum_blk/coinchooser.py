@@ -28,6 +28,7 @@ from typing import NamedTuple, List, Callable, Sequence, Dict, Tuple, Mapping, T
 from decimal import Decimal
 
 from .bitcoin import sha256, COIN, is_address
+from .fee_policy import MIN_TX_FEE
 from .transaction import Transaction, PartialTransaction, PartialTxInput, PartialTxOutput
 from .util import NotEnoughFunds
 from .logging import Logger
@@ -334,7 +335,10 @@ class CoinChooserBase(Logger):
             change_weight = 4 * Transaction.estimated_output_size_for_address(change_addrs[0])
 
         def fee_estimator_w(weight):
-            return fee_estimator_vb(Transaction.virtual_size_from_weight(weight))
+            fee = fee_estimator_vb(Transaction.virtual_size_from_weight(weight))
+            if fee > 0:
+                fee = max(fee, MIN_TX_FEE)  # Blackcoin: enforce per-tx minimum fee
+            return fee
 
         def sufficient_funds(buckets: List[Bucket], *, bucket_value_sum: int) -> bool:
             '''Given a list of buckets, return True if it has enough

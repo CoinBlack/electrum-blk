@@ -145,21 +145,26 @@ class BlockchainManager(Logger):
             header_0 = best_chain.read_header(0)
             max_cp = constants.net.max_checkpoint()
             chain_height = best_chain.height()
-            cp_heights_to_check = [
-                int(h_str) for h_str, expected_hash in constants.net.CHECKPOINTS.items()
-                if expected_hash and expected_hash != "0" and int(h_str) <= chain_height
-            ]
-            # Check the highest checkpoint <= chain_height (catches old wrong-fork files
-            # whose tip is below max_cp) plus any checkpoints >= max_cp.
-            check_targets = {h for h in cp_heights_to_check if h >= max_cp}
-            if cp_heights_to_check:
-                check_targets.add(max(cp_heights_to_check))
+            cps = constants.net.CHECKPOINTS
+            cp_heights = sorted(
+                (int(h_str) for h_str, expected_hash in cps.items()
+                 if expected_hash and expected_hash != "0" and int(h_str) <= chain_height),
+                reverse=True,
+            )
             cp_invalid = False
-            for h in check_targets:
-                cp_hdr = best_chain.read_header(h)
-                if cp_hdr is not None and hash_header(cp_hdr) != constants.net.CHECKPOINTS.get(str(h)):
-                    cp_invalid = True
-                    break
+            if cp_heights:
+                zero_hdr = bytes(HEADER_SIZE)
+                with open(best_chain.path(), 'rb') as f:
+                    for h in cp_heights:
+                        f.seek(h * HEADER_SIZE)
+                        raw = f.read(HEADER_SIZE)
+                        if len(raw) < HEADER_SIZE or raw == zero_hdr:
+                            continue
+                        if hash_header(deserialize_header(raw, h)) != cps[str(h)]:
+                            cp_invalid = True
+                            break
+                        if h <= max_cp:
+                            break  # checked highest non-sparse header <= max_cp
             if (header_0 is not None and hash_header(header_0) != constants.net.GENESIS) or cp_invalid:
                 self.logger.warning("[blockchain] deleting best chain due to genesis or checkpoint hash mismatch.")
                 best_chain.path().unlink()

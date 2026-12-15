@@ -26,6 +26,7 @@ FEERATE_WARNING_HIGH_FEE = 6000000
 FEERATE_FALLBACK_STATIC_FEE = 150000
 FEERATE_REGTEST_STATIC_FEE = FEERATE_FALLBACK_STATIC_FEE  # hardcoded fee used on regtest
 FEERATE_MIN_RELAY = 100000
+MIN_TX_FEE = 10000  # Blackcoin: 0.0001 BLK minimum fee per transaction
 FEERATE_DEFAULT_RELAY = 100000  # conservative "min relay fee"
 FEERATE_MAX_RELAY = 5000000
 assert FEERATE_MIN_RELAY <= FEERATE_DEFAULT_RELAY <= FEERATE_MAX_RELAY
@@ -285,10 +286,7 @@ class FeePolicy(Logger):
             # to be consistent with what is displayed in the GUI,
             # the calculation needs to use the same precision:
             fee_per_byte = quantize_feerate(fee_per_byte)
-        fee = math.ceil(fee_per_byte * size)
-        if size > 0 and fee_per_kb > 0:
-            fee = max(fee, 10000)  # Blackcoin MIN_TX_FEE = 10,000 sat (0.0001 BLK)
-        return fee
+        return math.ceil(fee_per_byte * size)
 
 
 class FixedFeePolicy(FeePolicy):

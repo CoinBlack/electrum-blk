@@ -66,7 +66,7 @@ from .keystore import (
     load_keystore, Hardware_KeyStore, KeyStore, KeyStoreWithMPK, AddressIndexGeneric, CannotDerivePubkey
 )
 from .simple_config import SimpleConfig
-from .fee_policy import FeePolicy, FixedFeePolicy, FEE_RATIO_HIGH_WARNING, FEERATE_WARNING_HIGH_FEE
+from .fee_policy import FeePolicy, FixedFeePolicy, FEE_RATIO_HIGH_WARNING, FEERATE_WARNING_HIGH_FEE, MIN_TX_FEE
 from .stored_dict import StorageEncryptionVersion
 from .storage import  WalletStorage
 from .wallet_db import WalletDB
@@ -190,6 +190,8 @@ async def sweep(
     outputs = [PartialTxOutput(scriptpubkey=bitcoin.address_to_script(to_address), value=total)]
     tx = PartialTransaction.from_io(inputs, outputs)
     fee = fee_policy.estimate_fee(tx.estimated_size(), network=network)
+    if fee > 0:
+        fee = max(fee, MIN_TX_FEE)  # Blackcoin: enforce per-tx minimum fee
     if total - fee < 0:
         raise Exception(_('Not enough funds on address.') + '\nTotal: %d satoshis\nFee: %d' % (total, fee))
     if total - fee < dust_threshold(network):
@@ -2202,6 +2204,8 @@ class Abstract_Wallet(ABC, Logger, EventListener):
             distribute_amount(0)
             tx = PartialTransaction.from_io(list(tx_inputs), list(outputs))
             fee = fee_estimator(tx.estimated_size())
+            if fee > 0:
+                fee = max(fee, MIN_TX_FEE)  # Blackcoin: enforce per-tx minimum fee
 
             input_amount = sum(c.value_sats() for c in tx_inputs)  # may change if reserve is needed
             allocated_amount = sum(o.value for o in outputs if not parse_max_spend(o.value))
@@ -2232,6 +2236,8 @@ class Abstract_Wallet(ABC, Logger, EventListener):
                 assert not self.should_keep_reserve_utxo(tx_inputs, outputs, is_anchor_channel_opening)
                 tx = PartialTransaction.from_io(list(tx_inputs), list(outputs))
                 fee = fee_estimator(tx.estimated_size())
+                if fee > 0:
+                    fee = max(fee, MIN_TX_FEE)  # Blackcoin: enforce per-tx minimum fee
                 distribute_amount(to_distribute - fee)
 
             if not tx_inputs:

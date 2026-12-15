@@ -1202,10 +1202,10 @@ class Interface(Logger, EventListener):
             util.trigger_callback('network_updated')
             await self.network.switch_unwanted_fork_interface()
             await self.network.switch_lagging_interface()
+            best_chain = self.bc_mgr.get_best_chain()
             if (self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC
                     and self.is_main_server()
-                    and self._blockchain is not None
-                    and not getattr(self._blockchain, '_backfill_complete', False)
+                    and not getattr(best_chain, '_backfill_complete', False)
                     and self._backfill_task is None):
                 self._backfill_task = await self.taskgroup.spawn(self._backfill_checkpoint_headers())
             await self.taskgroup.spawn(self._maybe_send_noise())
@@ -1213,9 +1213,8 @@ class Interface(Logger, EventListener):
     async def _backfill_checkpoint_headers(self) -> None:
         try:
             while self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC:
-                if self._blockchain is None:
-                    return
-                missing = self._blockchain.get_missing_checkpoint_chunks(max_count=10)
+                best_chain = self.bc_mgr.get_best_chain()
+                missing = best_chain.get_missing_checkpoint_chunks(max_count=10)
                 if not missing:
                     self.logger.info("full_header_sync: all checkpoint chunks are present and verified on disk.")
                     return
