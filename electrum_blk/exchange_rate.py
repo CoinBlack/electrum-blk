@@ -416,9 +416,11 @@ class Coinbase(ExchangeBase):
 class CoinGecko(ExchangeBase):
 
     async def request_spot_rates(self, ccy):
-        json = await self.get_json('api.coingecko.com', '/api/v3/exchange_rates')
-        return dict([(ccy.upper(), to_decimal(d['value']))
-                     for ccy, d in json['rates'].items() if d.get('value') is not None])
+        json = await self.get_json(
+            'api.coingecko.com',
+            f'/api/v3/simple/price?ids=blackcoin&vs_currencies={ccy.lower()}')
+        rates = json.get('blackcoin', {})
+        return {k.upper(): to_decimal(v) for k, v in rates.items() if v is not None}
 
     def get_history_ccys(self):
         # CoinGecko seems to have historical data for all ccys it supports

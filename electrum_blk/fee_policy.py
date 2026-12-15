@@ -109,9 +109,9 @@ class FeePolicy(Logger):
         elif self.method == FeeMethod.ETA:
             self.value = 2 # 2 blocks
         elif self.method == FeeMethod.FEERATE:
-            self.value = 5000 # sats per vkb
+            self.value = 100000 # sats per vkb (Blackcoin min relay fee)
         else:
-            self.value = 10 # sats
+            self.value = 10000 # sats (Blackcoin MIN_TX_FEE)
 
     def _get_array(self) -> Sequence[int]:
         if self.method == FeeMethod.MEMPOOL:
@@ -285,7 +285,10 @@ class FeePolicy(Logger):
             # to be consistent with what is displayed in the GUI,
             # the calculation needs to use the same precision:
             fee_per_byte = quantize_feerate(fee_per_byte)
-        return math.ceil(fee_per_byte * size)
+        fee = math.ceil(fee_per_byte * size)
+        if size > 0 and fee_per_kb > 0:
+            fee = max(fee, 10000)  # Blackcoin MIN_TX_FEE = 10,000 sat (0.0001 BLK)
+        return fee
 
 
 class FixedFeePolicy(FeePolicy):
