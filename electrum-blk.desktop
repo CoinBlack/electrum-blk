@@ -4,7 +4,7 @@
 
 [Desktop Entry]
 Comment=Lightweight Blackcoin Client
-Exec=electrum %u
+Exec=electrum-blk %u
 GenericName[en_US]=Blackcoin Wallet
 GenericName=Blackcoin Wallet
 Icon=electrum
