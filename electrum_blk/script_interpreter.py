@@ -1541,6 +1541,8 @@ def SignatureHash(
             hash_outputs = sha256d(txdata.vout[n_in])
         preimage = b''.join((
             struct.pack('<I', txdata.version),
+            # Blackcoin: nTime is serialized for signed int32_t version < 2
+            struct.pack('<I', txdata.time) if txdata.version_signed < 2 else b'',
             # Input prevouts/nSequence (none/all, depending on flags)
             hash_prevouts,
             hash_sequence,
@@ -1559,6 +1561,9 @@ def SignatureHash(
         script_code_ser = SerializeScriptCode(script_code)
         this_input = txin.prevout + script_code_ser + struct.pack('<I', txin.sequence)
         parts = [struct.pack('<I', txdata.version)]
+        # Blackcoin: nTime is serialized for signed int32_t version < 2
+        if txdata.version_signed < 2:
+            parts.append(struct.pack('<I', txdata.time))
         if any_one_can_pay:
             # In case of SIGHASH_ANYONECANPAY, only the input being signed is serialized
             parts += [b'\x01', this_input]
@@ -2115,6 +2120,8 @@ class PrecomputedTransactionData:
 
     def __init__(self, tx: 'Transaction', spent_outputs: Optional[Sequence[Optional['TxOutput']]] = None):
         self.version = tx.version & 0xffffffff  # Core: uint32_t
+        self.version_signed = struct.unpack('<i', struct.pack('<I', self.version))[0]  # Core: static_cast<int32_t>(txTo.version)
+        self.time = tx.time & 0xffffffff  # Blackcoin: uint32_t nTime (serialized when version_signed < 2)
         self.locktime = tx.locktime
         self.vin = []  # type: List[_TxIn]
         for txin in tx.inputs():
