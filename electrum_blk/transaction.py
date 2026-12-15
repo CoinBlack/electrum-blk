@@ -990,8 +990,14 @@ class Transaction:
         return self._outputs
 
     def is_coinstake(self) -> bool:
+        inputs = self.inputs()
         outputs = self.outputs()
-        return len(outputs) >= 2 and outputs[0].is_coinstake()
+        return (
+            len(inputs) >= 1
+            and not inputs[0].is_coinbase_input()
+            and len(outputs) >= 2
+            and outputs[0].is_coinstake()
+        )
 
     def deserialize(self) -> None:
         if self._cached_network_ser is None:

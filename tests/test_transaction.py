@@ -1122,3 +1122,91 @@ class TestSighashBIP341(ElectrumTestCase):
             # note: some input utxos are not taproot, and there is no key data for them
             #       - txin_idx=2, addr 1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH
             #       - txin_idx=5, addr bc1q0ht9tyks4vh7p5p904t340cr9nvahy7u3re7zg
+
+
+class TestCoinstake(ElectrumTestCase):
+
+    def test_is_coinstake_detection(self):
+        p2wpkh_script = bfh('0014' + '11' * 20)
+        op_return_script = bfh('6a24aa21a9ed' + '22' * 32)
+
+        # 1. Valid PoS coinstake: non-coinbase vin[0], empty vout[0], >= 2 outputs
+        coinstake = PartialTransaction.from_io(
+            inputs=[PartialTxInput(prevout=TxOutpoint(txid=b'\xaa' * 32, out_idx=0))],
+            outputs=[
+                PartialTxOutput(scriptpubkey=b'', value=0),
+                PartialTxOutput(scriptpubkey=op_return_script, value=0),
+                PartialTxOutput(scriptpubkey=p2wpkh_script, value=150_000_000),
+            ],
+            version=2,
+            BIP69_sort=False,
+        )
+        self.assertTrue(coinstake.is_coinstake())
+
+        # 2. SegWit PoS coinbase: coinbase vin[0], empty vout[0], witness commitment vout[1]
+        segwit_pos_coinbase = PartialTransaction.from_io(
+            inputs=[PartialTxInput(prevout=TxOutpoint(txid=b'\x00' * 32, out_idx=0xffffffff))],
+            outputs=[
+                PartialTxOutput(scriptpubkey=b'', value=0),
+                PartialTxOutput(scriptpubkey=op_return_script, value=0),
+            ],
+            version=2,
+            BIP69_sort=False,
+        )
+        self.assertTrue(segwit_pos_coinbase.inputs()[0].is_coinbase_input())
+        self.assertFalse(segwit_pos_coinbase.is_coinstake())
+
+        # 3. Normal spend tx
+        normal_tx = PartialTransaction.from_io(
+            inputs=[PartialTxInput(prevout=TxOutpoint(txid=b'\xbb' * 32, out_idx=1))],
+            outputs=[
+                PartialTxOutput(scriptpubkey=p2wpkh_script, value=100_000_000),
+                PartialTxOutput(scriptpubkey=p2wpkh_script, value=50_000_000),
+            ],
+            version=2,
+            BIP69_sort=False,
+        )
+        self.assertFalse(normal_tx.is_coinstake())
+
+    def test_coinstake_maturity_boundary(self):
+        from electrum_blk import constants
+        from electrum_blk.address_synchronizer import AddressSynchronizer
+        from electrum_blk.wallet_db import WalletDB
+
+        db = WalletDB('', storage=None, upgrade=True)
+        adb = AddressSynchronizer(db, self.config)
+        p2wpkh_script = bfh('0014' + '33' * 20)
+        addr = bitcoin.script_to_address(p2wpkh_script)
+        adb.is_mine = lambda a: a == addr
+        adb.get_txin_address = lambda txin: None
+        adb._verify_new_inputs = lambda *args, **kwargs: None
+
+        coinstake = PartialTransaction.from_io(
+            inputs=[PartialTxInput(prevout=TxOutpoint(txid=b'\xcc' * 32, out_idx=0))],
+            outputs=[
+                PartialTxOutput(scriptpubkey=b'', value=0),
+                PartialTxOutput(scriptpubkey=bfh('6a21' + '02' + '44' * 32), value=0),
+                PartialTxOutput(scriptpubkey=p2wpkh_script, value=500_000_000),
+            ],
+            version=2,
+            BIP69_sort=False,
+        )
+        txid = coinstake.txid()
+        tx_height = 1000
+        adb.db.add_verified_tx(txid, (tx_height, 0, 1))
+        adb.add_transaction(coinstake, allow_unrelated=True)
+
+        maturity = constants.net.COINBASE_MATURITY  # 500 on mainnet
+        # 499 confirmations (local_height = tx_height + maturity - 2) -> immature
+        adb.get_local_height = lambda: tx_height + maturity - 2
+        adb.invalidate_cache()
+        c, u, x = adb.get_balance(domain=[addr])
+        self.assertEqual((c, u, x), (0, 0, 500_000_000))
+        self.assertEqual(adb.get_utxos(domain=[addr], mature_only=True), [])
+
+        # 500 confirmations (local_height = tx_height + maturity - 1) -> mature & spendable
+        adb.get_local_height = lambda: tx_height + maturity - 1
+        adb.invalidate_cache()
+        c, u, x = adb.get_balance(domain=[addr])
+        self.assertEqual((c, u, x), (500_000_000, 0, 0))
+        self.assertEqual(len(adb.get_utxos(domain=[addr], mature_only=True)), 1)
