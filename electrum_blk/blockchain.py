@@ -486,8 +486,8 @@ class Blockchain(Logger):
         return _hash
 
     def verify_chunk(self, index: int, data: bytes) -> None:
-        num = len(data) // HEADER_SIZE
         start_height = index * CHUNK_SIZE
+        num = len(data) // HEADER_SIZE
         if (index + 1) * CHUNK_SIZE - 1 <= constants.net.max_checkpoint() and num != CHUNK_SIZE:
             raise InvalidHeader(f"incomplete chunk {index} inside checkpoint region ({num} != {CHUNK_SIZE})")
 
@@ -504,7 +504,6 @@ class Blockchain(Logger):
                 raise InvalidHeader(f"missing previous header at height {start_height - 1}")
         else:
             prev_header_hash = '00' * 32
-
         for i in range(num):
             height = start_height + i
             raw_header = data[i*HEADER_SIZE : (i+1)*HEADER_SIZE]
