@@ -485,9 +485,13 @@ class Blockchain(Logger):
             if bits != header.get('bits'):
                 raise InvalidHeader("bits mismatch: %s vs %s at height %d" % (bits, header.get('bits'), height))
 
-        # Blackcoin Core GetTargetLimit & CheckProofOfWork
+        # Blackcoin Core HasValidProofOfWork / CheckProofOfWork:
+        # Per-header ceiling is POS_LIMIT (not POS_LIMITV2), because the very first
+        # V2 block (e.g. mainnet 319001) has is_v2(timestamp)==True while its nBits
+        # was computed from prev_timestamp (pre-V2 -> POS_LIMIT).
+        # Exact POS_LIMITV2 clamping is enforced in get_target() via prev_timestamp.
         hdr_target = cls.bits_to_target(header.get('bits'))
-        max_limit = cls.get_limit(timestamp, constants.net, is_pos)
+        max_limit = constants.net.POS_LIMIT if is_pos else constants.net.POW_LIMIT
         if hdr_target > max_limit:
             raise InvalidHeader(f"bits target exceeds limit at height {height}")
         if not is_pos and (height == 0 or version > 6):
