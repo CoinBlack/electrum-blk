@@ -52,7 +52,7 @@ class CrashReportResponse(NamedTuple):
 
 
 class BaseCrashReporter(Logger):
-    report_server = "https://crashhub.electrum.org"
+    report_server = ""  # Blackcoin: no crashhub; report manually on GitHub
     issue_template = """<h2>Traceback</h2>
 <pre>
 {traceback}
@@ -60,14 +60,14 @@ class BaseCrashReporter(Logger):
 
 <h2>Additional information</h2>
 <ul>
-  <li>Electrum version: {app_version}</li>
+  <li>Electrum-BLK version: {app_version}</li>
   <li>Python version: {python_version}</li>
   <li>Operating system: {os}</li>
   <li>Wallet type: {wallet_type}</li>
   <li>Locale: {locale}</li>
 </ul>
     """
-    CRASH_MESSAGE = _('Something went wrong while executing Electrum.')
+    CRASH_MESSAGE = _('Something went wrong while executing Electrum-BLK.')
     CRASH_TITLE = _('Sorry!')
     REQUEST_HELP_MESSAGE = _('To help us diagnose and fix the problem, you can send us a bug report that contains '
                              'useful debug information:')
@@ -88,6 +88,14 @@ class BaseCrashReporter(Logger):
         self.exc_args = (exctype, excvalue, tb)
 
     def send_report(self, asyncio_loop, proxy: 'ProxySettings', *, timeout=None) -> CrashReportResponse:
+        # Blackcoin: no automatic crashhub; direct users to GitHub issues
+        if not BaseCrashReporter.report_server:
+            return CrashReportResponse(
+                status=None,
+                text=_("Automatic crash reporting is disabled. Please report this issue manually on GitHub:")
+                     + f" <a href='{constants.GIT_REPO_ISSUES_URL}'>{constants.GIT_REPO_ISSUES_URL}</a>",
+                url=None,
+            )
         # FIXME the caller needs to catch generic "Exception", as this method does not have a well-defined API...
         bitcoinlike_genesis = constants.net.GENESIS[-4:] in [
             "e26f",  # mainnet

@@ -345,7 +345,9 @@ class PaymentIdentifier(Logger):
                 # prefers lnurl over openalias if both are available
                 # FIXME resolving openalias disregards the network proxy and leaks our IP to
                 #       the DNS server. (see dnssec.query)
-                lnurl = lightning_address_to_url(self.emaillike) if self.emaillike else None
+                # Blackcoin: only resolve LNURL-pay if wallet has Lightning enabled
+                lnurl = (lightning_address_to_url(self.emaillike)
+                         if self.emaillike and self.wallet and self.wallet.has_lightning() else None)
                 if lnurl is not None and (lnurl_result := await try_resolve_lnurlpay(lnurl)):
                     openalias_task.cancel()
                     self._type = PaymentIdentifierType.LNADDR

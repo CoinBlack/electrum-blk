@@ -148,7 +148,7 @@ class Contacts(dict, Logger):
         if not validated:  # enforce DNSSEC validation. without it, DNS is completely insecure
             _logger.info(f"DNSSEC validation failed for {url=!r}, or maybe dependencies are missing and could not even try.")
             return None
-        prefix = 'btc'
+        prefix = 'blk'  # Blackcoin OpenAlias prefix
         for record in records:
             if record.rdtype != dns.rdatatype.TXT:
                 continue

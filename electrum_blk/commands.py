@@ -2189,15 +2189,15 @@ class Commands(Logger):
         arg:str:to_ccy:Currency to convert to
         """
         if not self.daemon.fx.is_enabled():
-            raise UserFacingException("FX is disabled. To enable, run: 'electrum setconfig use_exchange_rate true'")
+            raise UserFacingException("FX is disabled. To enable, run: 'electrum-blk setconfig use_exchange_rate true'")
         # Currency codes are uppercase
         from_ccy = from_ccy.upper()
         to_ccy = to_ccy.upper()
         # Default currencies
         if from_ccy == '':
-            from_ccy = "BTC" if to_ccy != "BTC" else self.daemon.fx.ccy
+            from_ccy = "BLK" if to_ccy != "BLK" else self.daemon.fx.ccy
         if to_ccy == '':
-            to_ccy = "BTC" if from_ccy != "BTC" else self.daemon.fx.ccy
+            to_ccy = "BLK" if from_ccy != "BLK" else self.daemon.fx.ccy
         # Get current rates
         rate_from = self.daemon.fx.exchange.get_cached_spot_quote(from_ccy)
         rate_to = self.daemon.fx.exchange.get_cached_spot_quote(to_ccy)
