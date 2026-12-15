@@ -86,7 +86,14 @@ class AbstractNet:
     def max_checkpoint(cls) -> int:
         if not cls.CHECKPOINTS:
             return 0
-        valid_heights = [int(k) for k, v in cls.CHECKPOINTS.items() if v and v != "0"]
+        # Only 2016-block chunk boundaries ((index + 1) * 2016 - 1) can serve as
+        # the sparse-header sync frontier, because verify_chunk(idx) needs the
+        # previous chunk's final hash. Milestone checkpoints above this height
+        # are still enforced by verify_chunk(), can_connect(), and startup checks.
+        valid_heights = [
+            int(k) for k, v in cls.CHECKPOINTS.items()
+            if v and v != "0" and (int(k) + 1) % 2016 == 0
+        ]
         return max(valid_heights, default=0)
 
     @classmethod
