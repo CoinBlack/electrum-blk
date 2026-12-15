@@ -454,7 +454,7 @@ def main():
         lockfile = daemon.get_lockfile(config)
         if os.path.exists(lockfile):
             print_stderr("Daemon already running (lockfile detected).")
-            print_stderr("Run 'electrum stop' to stop the daemon.")
+            print_stderr("Run 'electrum-blk stop' to stop the daemon.")
             sys.exit(1)
         # Initialise rpc credentials to random if not set yet. This would normally be done
         # later anyway, but we need to avoid the two sides of the fork setting conflicting random creds.
@@ -582,7 +582,7 @@ def handle_cmd(*, cmdname: str, config: 'SimpleConfig', config_options: dict):
             lockfile = daemon.get_lockfile(config)
             if os.path.exists(lockfile):
                 print_stderr("Daemon already running (lockfile detected)")
-                print_stderr("Run 'electrum stop' to stop the daemon.")
+                print_stderr("Run 'electrum-blk stop' to stop the daemon.")
                 print_stderr("Run this command without --offline to interact with the daemon")
                 sys_exit(1)
             init_cmdline(config_options, wallet_path, rpcserver=False, config=config)
