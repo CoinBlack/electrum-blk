@@ -10,7 +10,7 @@ import "controls"
 Pane {
     objectName: 'About'
 
-    property string title: qsTr("About Electrum")
+    property string title: qsTr("About Electrum-BLK")
 
     Flickable {
         anchors.fill: parent
@@ -55,7 +55,7 @@ Pane {
                 Layout.alignment: Qt.AlignRight
             }
             Label {
-                text: '<a href="https://electrum.org">https://electrum.org</a>'
+                text: '<a href="https://blackcoin.org">https://blackcoin.org</a>'
                 textFormat: Text.RichText
                 onLinkActivated: Qt.openUrlExternally(link)
             }
@@ -72,7 +72,7 @@ Pane {
                 Layout.columnSpan: 2
             }
             Label {
-                text: qsTr('Distributed by Electrum Technologies GmbH')
+                text: qsTr('Distributed by Blackcoin')
                 Layout.columnSpan: 2
                 Layout.alignment: Qt.AlignHCenter
             }

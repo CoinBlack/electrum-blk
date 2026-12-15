@@ -52,7 +52,7 @@ public class BiometricActivity extends Activity {
 
         Executor executor = getMainExecutor();
         BiometricPrompt biometricPrompt = new BiometricPrompt.Builder(this)
-                .setTitle("Electrum Wallet")
+                .setTitle("Electrum-BLK Wallet")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 .setSubtitle(authMessage)
                 .build();
