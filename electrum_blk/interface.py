@@ -1206,10 +1206,12 @@ class Interface(Logger, EventListener):
             await self.taskgroup.spawn(self._maybe_send_noise())
 
     async def maybe_start_checkpoint_backfill(self) -> None:
-        # Resume --full-sync checkpoint backfill on initial sync and after main-server failover.
+        # Resume --full-sync checkpoint backfill after tip catchup and on main-server failover.
         best_chain = self.bc_mgr.get_best_chain()
         if (self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC
                 and self.is_main_server()
+                and self.tip > 0
+                and self.tip <= best_chain.height()
                 and not getattr(best_chain, '_backfill_complete', False)
                 and self._backfill_task is None):
             self._backfill_task = await self.taskgroup.spawn(self._backfill_checkpoint_headers())
@@ -1218,12 +1220,17 @@ class Interface(Logger, EventListener):
         try:
             while self.network.config.BLOCKCHAIN_FULL_HEADER_SYNC:
                 best_chain = self.bc_mgr.get_best_chain()
-                missing = best_chain.get_missing_checkpoint_chunks(max_count=10)
+                # Cap concurrent chunks to 3 (~1 MB) to avoid head-of-line blocking urgent
+                # RPCs (e.g. 10s broadcast_transaction) and triggering server timeouts.
+                missing = best_chain.get_missing_checkpoint_chunks(max_count=3)
                 if not missing:
                     self.logger.info("full_header_sync: all checkpoint chunks are present and verified on disk.")
                     return
                 if not self.is_main_server():
                     await asyncio.sleep(5)
+                    continue
+                if self.tip > best_chain.height():
+                    await asyncio.sleep(1)
                     continue
                 self.logger.info(f"full_header_sync: backfilling checkpoint chunks {missing[0]}..{missing[-1]}")
                 async with OldTaskGroup() as group:
